@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+  <meta name="googlebot" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Bản xem trước</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: 'Segoe UI', Arial, sans-serif; font-size: 16px; color: #2B343B; background: #EEF2F0; }
+
+    /* Màn hình khóa mật khẩu */
+    #cong { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+    #cong[hidden] { display: none; }
+    .the { width: 100%; max-width: 380px; background: #fff; padding: 28px 26px; border-radius: 12px; box-shadow: 0 10px 34px rgba(31,50,90,.14); }
+    .the h1 { margin: 0 0 8px; font-size: 22px; font-weight: 700; color: #1F325A; }
+    .the p { margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #2B343B; }
+    .the label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600; color: #1F325A; }
+    .the input { width: 100%; height: 50px; padding: 0 14px; font: inherit; color: #1F325A; background: #fff; border: 1.5px solid #A9B9B2; border-radius: 8px; outline: none; transition: border-color .15s; }
+    .the input:focus { border-color: #03A77E; }
+    .loi { margin: 10px 0 0; font-size: 14px; color: #CF2A2A; }
+    .the button { width: 100%; height: 50px; margin-top: 16px; border: 0; border-radius: 8px; background: #02795B; color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: background .15s, opacity .15s; }
+    .the button:hover { background: #02664C; }
+    .the button:disabled { opacity: .65; cursor: wait; }
+
+    /* Khung xem trước sau khi mở khóa */
+    #khung { display: flex; flex-direction: column; height: 100vh; width: 100%; background: #E7ECEA; }
+    #khung[hidden] { display: none; }
+    .thanh { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #14223F; color: #fff; flex-shrink: 0; }
+    .nhom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nhan { font-size: 14px; font-weight: 600; color: #E2E8F0; margin-right: 4px; }
+    .nut { padding: 7px 14px; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; background: transparent; color: #E2E8F0; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+    .nut:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .nut.chon { background: #02795B; border-color: #02795B; color: #fff; }
+    .vung-xem { flex: 1; display: flex; justify-content: center; overflow: hidden; background: #E7ECEA; }
+    #xem { width: 100%; height: 100%; border: 0; background: #fff; transition: width .2s ease; }
+    #xem.dt { width: 390px; box-shadow: 0 0 28px rgba(20,34,63,.18); }
+
+    @media (max-width: 760px) {
+      .nhom-khung { display: none; }
+      #xem.dt { width: 100%; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="cong">
+    <form class="the" id="form-mk" autocomplete="on">
+      <h1>Bản xem trước</h1>
+      <p>Trang này có khóa. Nhập mật khẩu để xem.</p>
+      <label for="mk">Mật khẩu</label>
+      <input id="mk" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+      <p class="loi" id="loi" hidden>Mật khẩu không đúng. Vui lòng thử lại.</p>
+      <button type="submit" id="btn-mo">Mở trang</button>
+    </form>
+  </main>
+
+  <section id="khung" hidden>
+    <header class="thanh">
+      <div class="nhom">
+        <span class="nhan">FHome Sài Gòn</span>
+        <button type="button" class="nut chon" aria-pressed="true">Trang Founder</button>
+      </div>
+      <div class="nhom nhom-khung" role="group" aria-label="Chọn khung xem">
+        <button type="button" class="nut chon" id="btn-pc" aria-pressed="true">Máy tính</button>
+        <button type="button" class="nut" id="btn-dt" aria-pressed="false">Điện thoại 390</button>
+      </div>
+    </header>
+    <div class="vung-xem">
+      <iframe id="xem" title="Trang đang xem"></iframe>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const ITERATIONS = 150000;
+      const STORAGE_KEY = 'fh_founder_pw';
+      const form = document.getElementById('form-mk');
+      const input = document.getElementById('mk');
+      const errEl = document.getElementById('loi');
+      const btnMo = document.getElementById('btn-mo');
+      const cong = document.getElementById('cong');
+      const khung = document.getElementById('khung');
+      const iframe = document.getElementById('xem');
+      const btnPc = document.getElementById('btn-pc');
+      const btnDt = document.getElementById('btn-dt');
+
+      const cache = { d: null, m: null };
+      let currentPass = '';
+      let currentMode = window.innerWidth <= 760 ? 'm' : 'd';
+
+      async function gunzip(bytes) {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([bytes]).stream().pipeThrough(ds);
+        return await new Response(stream).text();
+      }
+
+      async function decryptBin(url, password) {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('FETCH_ERR');
+        const buf = new Uint8Array(await res.arrayBuffer());
+        const salt = buf.slice(0, 16);
+        const iv = buf.slice(16, 28);
+        const data = buf.slice(28);
+
+        const keyMaterial = await crypto.subtle.importKey(
+          'raw',
+          new TextEncoder().encode(password),
+          'PBKDF2',
+          false,
+          ['deriveKey']
+        );
+        const key = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
+          keyMaterial,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        );
+        const plainGz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+        const jsonText = await gunzip(plainGz);
+        return JSON.parse(jsonText);
+      }
+
+      async function loadMode(mode) {
+        currentMode = mode;
+        const isMobile = mode === 'm';
+        btnPc.classList.toggle('chon', !isMobile);
+        btnPc.setAttribute('aria-pressed', String(!isMobile));
+        btnDt.classList.toggle('chon', isMobile);
+        btnDt.setAttribute('aria-pressed', String(isMobile));
+        iframe.classList.toggle('dt', isMobile);
+
+        if (!cache[mode]) {
+          const payload = await decryptBin(isMobile ? './m.bin' : './d.bin', currentPass);
+          const cssUrl = URL.createObjectURL(new Blob([payload.css], { type: 'text/css;charset=utf-8' }));
+          const html = payload.html.split(payload.cssRef).join(cssUrl);
+          cache[mode] = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+        }
+        iframe.src = cache[mode];
+      }
+
+      async function unlock(password, silent = false) {
+        errEl.hidden = true;
+        btnMo.disabled = true;
+        btnMo.textContent = 'Đang mở...';
+        try {
+          currentPass = password.trim();
+          await loadMode(currentMode);
+          try { sessionStorage.setItem(STORAGE_KEY, currentPass); } catch {}
+          document.title = 'FHome Sài Gòn — Trang Founder';
+          cong.hidden = true;
+          khung.hidden = false;
+        } catch (e) {
+          currentPass = '';
+          cache.d = null;
+          cache.m = null;
+          if (!silent) {
+            errEl.hidden = false;
+            input.focus();
+            input.select();
+          }
+        } finally {
+          btnMo.disabled = false;
+          btnMo.textContent = 'Mở trang';
+        }
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        unlock(input.value, false);
+      });
+
+      btnPc.addEventListener('click', () => loadMode('d'));
+      btnDt.addEventListener('click', () => loadMode('m'));
+
+      try {
+        const saved = sessionStorage.getItem(STORAGE_KEY);
+        if (saved) unlock(saved, true);
+      } catch {}
+    })();
+  </script>
+</body>
+</html>
